@@ -87,7 +87,7 @@ Configuration (environment variables):
   MULLVAD_LAN_SUBNET       extra subnet(s) to always allow (space/comma sep); default: none
   MULLVAD_COUNTRY_FILTER   limit rotation to a country (e.g. "USA"); default: any
   MULLVAD_PREFERRED_NODE   full node name to prefer and return to, e.g.
-                           us-bos-wg-001.mullvad.ts.net; on failure rotation falls
+                           us-bos-wg-101.mullvad.ts.net; on failure rotation falls
                            back within MULLVAD_COUNTRY_FILTER, and each --check-only
                            run moves back once it works again; default: none
   PVE_NODE                 Proxmox node to scan; default: `hostname -s`
@@ -605,7 +605,7 @@ validate_lan_extras() {
 validate_preferred_node() {
     [[ -n "$MULLVAD_PREFERRED_NODE" ]] || return 0
     [[ "$MULLVAD_PREFERRED_NODE" =~ ^[a-z0-9][a-z0-9-]*\.mullvad\.ts\.net$ ]] || {
-        log "FATAL: MULLVAD_PREFERRED_NODE must be a full Mullvad exit node name like us-bos-wg-001.mullvad.ts.net (as shown by tailscale exit-node list), got '$MULLVAD_PREFERRED_NODE'" >&2
+        log "FATAL: MULLVAD_PREFERRED_NODE must be a full Mullvad exit node name like us-bos-wg-101.mullvad.ts.net (as shown by tailscale exit-node list), got '$MULLVAD_PREFERRED_NODE'" >&2
         return 1
     }
 }
