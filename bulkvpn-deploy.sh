@@ -1044,8 +1044,14 @@ list_guests() {   # lxc | qemu
 # invisible to set -e, so callers loop over "$GUEST_ROWS" with a here-string).
 GUEST_ROWS=""
 guest_rows() {   # lxc | qemu
-    GUEST_ROWS="$(list_guests "$1" 2>&1)" && return 0
-    log "pvesh: cannot list $1 guests on node '$PVE_NODE': ${GUEST_ROWS:-no output}"
+    # stdout = rows; stderr goes to a temp file and is only shown on failure
+    local errf err
+    errf="$(mktemp)"
+    if GUEST_ROWS="$(list_guests "$1" 2>"$errf")"; then
+        rm -f "$errf"; return 0
+    fi
+    err="$(cat "$errf")"; rm -f "$errf"
+    log "pvesh: cannot list $1 guests on node '$PVE_NODE': ${err:-no output}"
     GUEST_ROWS=""
     return 1
 }

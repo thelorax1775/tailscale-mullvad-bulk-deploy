@@ -81,3 +81,16 @@ setup() {
     [[ "$output" == *"FAILED"*"pvesh"*"VMs"* ]]
     [[ "$output" == *"FAILED=1"* ]]
 }
+
+@test "pvesh succeeds but warns on stderr: no bogus guest rows, same counts as a clean run" {
+    flaky_pvesh 99
+    run_main
+    [ "$status" -eq 0 ]
+    clean_counts="$(grep -o 'SUCCESS=.*' <<<"$output" | tail -1)"
+    sed -i '1a echo "perl: warning: Setting locale failed." >&2' "$STUB_BIN/pvesh"
+    run_main
+    [ "$status" -eq 0 ]
+    [[ "$output" != *"SKIP"*"perl"* && "$output" != *"perl: warning"*"SKIP"* ]]
+    [[ "$output" != *"ct/perl"* && "$output" != *"vm/perl"* ]]
+    [ "$(grep -o 'SUCCESS=.*' <<<"$output" | tail -1)" = "$clean_counts" ]
+}
