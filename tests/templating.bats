@@ -177,8 +177,8 @@ render_nft() {
     # Check stub log: no push_file commands for mullvad-rotate.sh or mullvad-killswitch.nft
     local calls
     calls=$(calls_log)
-    [[ "$calls" != *"base64 -d > '/usr/local/bin/mullvad-rotate.sh'"* ]]
-    [[ "$calls" != *"base64 -d > '/etc/nftables.d/mullvad-killswitch.nft'"* ]]
+    [[ "$calls" != *"t='/usr/local/bin/mullvad-rotate.sh.new.'"* ]]
+    [[ "$calls" != *"t='/etc/nftables.d/mullvad-killswitch.nft.new.'"* ]]
 }
 
 @test "deploy_killswitch: if nft_templated fails, returns non-zero and never calls push_file for rotate or nft" {
@@ -194,8 +194,8 @@ render_nft() {
     [[ "$output" == *"FAILED to render nft ruleset"* ]]
     local calls
     calls=$(calls_log)
-    [[ "$calls" != *"base64 -d > '/usr/local/bin/mullvad-rotate.sh'"* ]]
-    [[ "$calls" != *"base64 -d > '/etc/nftables.d/mullvad-killswitch.nft'"* ]]
+    [[ "$calls" != *"t='/usr/local/bin/mullvad-rotate.sh.new.'"* ]]
+    [[ "$calls" != *"t='/etc/nftables.d/mullvad-killswitch.nft.new.'"* ]]
 }
 
 @test "deploy_killswitch: if rotate_templated produces empty output, returns non-zero and never calls push_file" {
@@ -211,8 +211,8 @@ render_nft() {
     [[ "$output" == *"FAILED: rendered rotate script is empty"* ]]
     local calls
     calls=$(calls_log)
-    [[ "$calls" != *"base64 -d > '/usr/local/bin/mullvad-rotate.sh'"* ]]
-    [[ "$calls" != *"base64 -d > '/etc/nftables.d/mullvad-killswitch.nft'"* ]]
+    [[ "$calls" != *"t='/usr/local/bin/mullvad-rotate.sh.new.'"* ]]
+    [[ "$calls" != *"t='/etc/nftables.d/mullvad-killswitch.nft.new.'"* ]]
 }
 
 @test "deploy_killswitch: if nft_templated produces empty output, returns non-zero and never calls push_file" {
@@ -228,8 +228,8 @@ render_nft() {
     [[ "$output" == *"FAILED: rendered nft ruleset is empty"* ]]
     local calls
     calls=$(calls_log)
-    [[ "$calls" != *"base64 -d > '/usr/local/bin/mullvad-rotate.sh'"* ]]
-    [[ "$calls" != *"base64 -d > '/etc/nftables.d/mullvad-killswitch.nft'"* ]]
+    [[ "$calls" != *"t='/usr/local/bin/mullvad-rotate.sh.new.'"* ]]
+    [[ "$calls" != *"t='/etc/nftables.d/mullvad-killswitch.nft.new.'"* ]]
 }
 
 @test "deploy_killswitch: if rotate_templated produces syntax error, returns non-zero and never calls push_file" {
@@ -245,8 +245,8 @@ render_nft() {
     [[ "$output" == *"FAILED: rendered rotate script has syntax errors"* ]]
     local calls
     calls=$(calls_log)
-    [[ "$calls" != *"base64 -d > '/usr/local/bin/mullvad-rotate.sh'"* ]]
-    [[ "$calls" != *"base64 -d > '/etc/nftables.d/mullvad-killswitch.nft'"* ]]
+    [[ "$calls" != *"t='/usr/local/bin/mullvad-rotate.sh.new.'"* ]]
+    [[ "$calls" != *"t='/etc/nftables.d/mullvad-killswitch.nft.new.'"* ]]
 }
 
 @test "deploy_killswitch: pushed rotate payload matches rotate_templated output byte for byte including trailing newline" {
@@ -277,7 +277,7 @@ render_nft() {
     # Extract the base64 payload for mullvad-rotate.sh
     # The log contains: printf '%s\n' 'BASE64' | base64 -d
     local b64_payload
-    b64_payload=$(printf '%s\n' "$calls" | grep "base64 -d > '/usr/local/bin/mullvad-rotate.sh'" | sed "s/.*printf '%s[^']*' '\([^']*\)'.*/\1/")
+    b64_payload=$(printf '%s\n' "$calls" | grep "t='/usr/local/bin/mullvad-rotate.sh.new.'" | sed "s/.*printf '%s[^']*' '\([^']*\)'.*/\1/")
     [ -n "$b64_payload" ]
     local actual_file="$BATS_TEST_TMPDIR/actual_rotate"
     printf '%s\n' "$b64_payload" | base64 -d > "$actual_file"
@@ -292,7 +292,7 @@ render_nft() {
     nft_templated "{ 192.168.10.0/24 }" > "$expected_nft"
     
     local b64_nft
-    b64_nft=$(printf '%s\n' "$calls" | grep "base64 -d > '/etc/nftables.d/mullvad-killswitch.nft'" | sed "s/.*printf '%s[^']*' '\([^']*\)'.*/\1/")
+    b64_nft=$(printf '%s\n' "$calls" | grep "t='/etc/nftables.d/mullvad-killswitch.nft.new.'" | sed "s/.*printf '%s[^']*' '\([^']*\)'.*/\1/")
     [ -n "$b64_nft" ]
     local actual_nft="$BATS_TEST_TMPDIR/actual_nft"
     printf '%s\n' "$b64_nft" | base64 -d > "$actual_nft"

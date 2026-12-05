@@ -730,11 +730,18 @@ run_guest() {   # engine id cmd
     esac
 }
 
+# Atomic: decode into PATH.new.PID beside the target, chmod, (for *.nft, and
+# when the guest has nft) syntax-check, then mv over the target. A push that dies
+# halfway, or a ruleset nft rejects, leaves the old file untouched.
 push_file() {   # engine id path mode   (file content on stdin)
-    local engine="$1" id="$2" path="$3" mode="$4" b64 dir cmd
+    local engine="$1" id="$2" path="$3" mode="$4" b64 dir cmd check=""
     b64="$(base64 -w0)"
     dir="$(dirname "$path")"
-    cmd="mkdir -p '$dir' && printf '%s' '$b64' | base64 -d > '$path' && chmod $mode '$path'"
+    # shellcheck disable=SC2016  # $t expands in the guest, not here
+    case "$path" in
+        *.nft) check='&& { ! command -v nft >/dev/null 2>&1 || nft -c -f "$t"; }' ;;
+    esac
+    cmd="t='$path.new.'\$\$; mkdir -p '$dir' && { printf '%s' '$b64' | base64 -d > \"\$t\" && chmod $mode \"\$t\" $check && mv -f \"\$t\" '$path'; } || { rm -f \"\$t\"; exit 1; }"
     run_guest "$engine" "$id" "$cmd"
 }
 

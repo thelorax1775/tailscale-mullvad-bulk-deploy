@@ -323,3 +323,52 @@ IN
     run bash -c 'BULKVPN_LIB_ONLY=1 source "$0" && select_guests && echo "SELECTED=[$SELECTED_IDS]"' "$SCRIPT" < /dev/null
     [[ "$output" == *"SELECTED=[100 200 ]"* ]]
 }
+
+# ---- push_file (atomic write) ------------------------------------------------
+
+# pf_run PATH MODE: push stdin to PATH through push_file; the "guest" is a local
+# bash whose PATH starts with $PF_BIN (stubs for guest-side tools only).
+pf_run() {
+    BULKVPN_LIB_ONLY=1 PF_BIN="$PF_BIN" bash -c \
+        'source "$0"; run_guest(){ PATH="$PF_BIN:$PATH" bash -c "$3"; }; push_file lxc 1 "$1" "$2"' "$SCRIPT" "$1" "$2"
+}
+
+pf_setup() {
+    PF_DIR="$BATS_TEST_TMPDIR/pf"; PF_BIN="$BATS_TEST_TMPDIR/pfbin"
+    mkdir -p "$PF_DIR" "$PF_BIN"
+}
+
+@test "push_file: a push that dies halfway leaves the old file and no temp file" {
+    pf_setup
+    echo OLD-GOOD > "$PF_DIR/f"
+    printf '#!/bin/bash\nhead -c 10; exit 1\n' > "$PF_BIN/base64"; chmod +x "$PF_BIN/base64"
+    run pf_run "$PF_DIR/f" 644 <<< "0123456789abcdefghij"
+    [ "$status" -ne 0 ]
+    [ "$(cat "$PF_DIR/f")" = "OLD-GOOD" ]
+    [ "$(ls "$PF_DIR")" = f ]
+}
+@test "push_file: success writes exact content and mode (644 and 755)" {
+    pf_setup
+    echo OLD > "$PF_DIR/a"
+    printf 'hello\nworld\n' | pf_run "$PF_DIR/sub/a" 644
+    printf 'new\n' | pf_run "$PF_DIR/a" 755
+    [ "$(cat "$PF_DIR/sub/a")" = $'hello\nworld' ]
+    [ "$(stat -c %a "$PF_DIR/sub/a")" = 644 ]
+    [ "$(cat "$PF_DIR/a")" = new ]
+    [ "$(stat -c %a "$PF_DIR/a")" = 755 ]
+    [ "$(ls "$PF_DIR")" = $'a\nsub' ]
+}
+
+@test "push_file: a .nft rejected by nft -c leaves the old file and returns non-zero" {
+    pf_setup
+    echo OLD-RULES > "$PF_DIR/k.nft"
+    # shellcheck disable=SC2016
+    printf '#!/bin/bash\ngrep -q BAD "$3" && exit 1; exit 0\n' > "$PF_BIN/nft"; chmod +x "$PF_BIN/nft"
+    run pf_run "$PF_DIR/k.nft" 644 <<< "BAD ruleset"
+    [ "$status" -ne 0 ]
+    [ "$(cat "$PF_DIR/k.nft")" = OLD-RULES ]
+    [ "$(ls "$PF_DIR")" = k.nft ]
+    # a valid ruleset passes the same check and is installed
+    printf 'good\n' | pf_run "$PF_DIR/k.nft" 644
+    [ "$(cat "$PF_DIR/k.nft")" = good ]
+}
