@@ -1039,6 +1039,23 @@ list_guests() {   # lxc | qemu
         | jq -r '.[] | [.vmid, .status, .name] | @tsv'
 }
 
+# guest_rows ENG: like list_guests, but into the global GUEST_ROWS and with a
+# return status that survives (a failure inside `done < <(list_guests ..)` is
+# invisible to set -e, so callers loop over "$GUEST_ROWS" with a here-string).
+GUEST_ROWS=""
+guest_rows() {   # lxc | qemu
+    # stdout = rows; stderr goes to a temp file and is only shown on failure
+    local errf err
+    errf="$(mktemp)"
+    if GUEST_ROWS="$(list_guests "$1" 2>"$errf")"; then
+        rm -f "$errf"; return 0
+    fi
+    err="$(cat "$errf")"; rm -f "$errf"
+    log "pvesh: cannot list $1 guests on node '$PVE_NODE': ${err:-no output}"
+    GUEST_ROWS=""
+    return 1
+}
+
 # select_guests: populate SELECTED_IDS with the vmids to deploy to. Enumerates
 # the RUNNING guests once, then resolves the selection from (in priority order):
 #   1. SELECT_GUESTS       — explicit space/comma vmid list (non-interactive)
@@ -1050,11 +1067,12 @@ select_guests() {
     local -a run_ids=() run_desc=()
     for eng in lxc qemu; do
         [[ "$eng" == "lxc" ]] && elabel="ct" || elabel="vm"
+        guest_rows "$eng" || die "pvesh failed listing $eng guests on node '$PVE_NODE' — not continuing with an incomplete guest list"
         while IFS=$'\t' read -r vmid status name; do
             [[ "$status" == "running" ]] || continue
             run_ids+=("$vmid")
             run_desc+=("$elabel  ${name:-<noname>}")
-        done < <(list_guests "$eng")
+        done <<< "$GUEST_ROWS"
     done
 
     (( ${#run_ids[@]} > 0 )) || die "no running guests found on node '$PVE_NODE'"
@@ -1204,6 +1222,7 @@ collect_guest_lans() {
     log "Pre-scan: collecting LAN subnets from host-side guest config (no guest is entered) ..."
     for eng in lxc qemu; do
         [[ "$eng" == "lxc" ]] && elabel="ct" || elabel="vm"
+        guest_rows "$eng" || die "pvesh failed listing $eng guests on node '$PVE_NODE' during the LAN pre-scan — refusing to deploy with the broad fallback LAN set"
         while IFS=$'\t' read -r vmid status name; do
             [[ "$status" == "running" ]] || continue
             if is_scan_excluded "$vmid"; then
@@ -1227,7 +1246,7 @@ collect_guest_lans() {
             elif [[ -z "$found" ]]; then
                 log "Pre-scan: ${elabel}/${vmid} (${name}) -> nothing derivable"
             fi
-        done < <(list_guests "$eng")
+        done <<< "$GUEST_ROWS"
     done
 
     GUEST_LAN_SET="$(printf '%s' "$subs" | tr ' ' '\n' | lan_cidr_filter | tr '\n' ' ')"
@@ -1278,19 +1297,23 @@ main() {
     log "----------------------------------------------------------------------"
 
     log "Scanning LXC containers on $PVE_NODE ..."
+    if guest_rows lxc; then :; else log "FAILED: pvesh could not list LXC containers on node '$PVE_NODE'"; inc FAILED; fi
     while IFS=$'\t' read -r vmid status name; do
+        [[ -n "$vmid" ]] || continue   # empty list (here-string yields one blank row)
         [[ "$status" == "running" ]] || { log "LXC ct/${vmid} (${name}) SKIP — not running"; inc SKIPPED; continue; }
         is_selected "$vmid" || { log "LXC ct/${vmid} (${name}) SKIP — not selected"; inc SKIPPED; continue; }
         process_guest lxc "$vmid" "$name" || log "LXC ct/${vmid}: unexpected error (continuing)"
-    done < <(list_guests lxc)
+    done <<< "$GUEST_ROWS"
 
     log "----------------------------------------------------------------------"
     log "Scanning VMs on $PVE_NODE ..."
+    if guest_rows qemu; then :; else log "FAILED: pvesh could not list VMs on node '$PVE_NODE'"; inc FAILED; fi
     while IFS=$'\t' read -r vmid status name; do
+        [[ -n "$vmid" ]] || continue
         [[ "$status" == "running" ]] || { log "VM vm/${vmid} (${name}) SKIP — not running"; inc SKIPPED; continue; }
         is_selected "$vmid" || { log "VM vm/${vmid} (${name}) SKIP — not selected"; inc SKIPPED; continue; }
         process_guest vm "$vmid" "$name" || log "VM vm/${vmid}: unexpected error (continuing)"
-    done < <(list_guests qemu)
+    done <<< "$GUEST_ROWS"
 
     log "----------------------------------------------------------------------"
     if $DRY; then
