@@ -251,9 +251,15 @@ verify_connectivity() {
 
 CURRENT=""
 if command -v jq >/dev/null 2>&1; then
-    CURRENT="$("$TAILSCALE" status --json 2>/dev/null \
+    # A failing `tailscale status` or invalid JSON must not abort the watchdog
+    # under `set -euo pipefail`: log it, assume no current exit node and keep
+    # going so the tunnel can still be re-acquired.
+    if ! CURRENT="$("$TAILSCALE" status --json 2>/dev/null \
         | jq -r '.. | objects | select(.ExitNode? == true) | .DNSName? // empty' \
-        | sed 's/\.$//' | head -n1)"
+        | sed 's/\.$//' | head -n1)"; then
+        CURRENT=""
+        log "WARN: could not read tailscale status - assuming no current exit node"
+    fi
 fi
 
 switch_to() {

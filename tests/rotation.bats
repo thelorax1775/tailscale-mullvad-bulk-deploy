@@ -57,6 +57,16 @@ echo "tailscale $*" >> "$W/calls"
 cur=$(cat "$W/current" 2>/dev/null)
 case "$1" in
     status)
+        case "${STATUS_MODE:-ok}" in
+            fail)
+                echo "failed to connect to local tailscaled" >&2
+                exit 1
+                ;;
+            invalid)
+                echo "this is not json"
+                exit 0
+                ;;
+        esac
         if [ -n "$cur" ]; then
             printf '{"Peer":{"k":{"DNSName":"%s.","ExitNode":true}}}' "$cur"
         else
@@ -106,7 +116,7 @@ run_rotate() {
     else
         rm -f "$CURRENT_FILE"
     fi
-    run env W="$WORK" NODES="$NODES" GOOD="$GOOD" \
+    run env W="$WORK" NODES="$NODES" GOOD="$GOOD" STATUS_MODE="${STATUS_MODE:-ok}" \
         MULLVAD_NFT="$STUB_BIN/nft" MULLVAD_LOG_FILE="$WORK/rotate.log" \
         PATH="$STUB_BIN:$PATH" bash "$ROTATE" "${args[@]}"
 }
@@ -208,6 +218,34 @@ tailscale set --exit-node=us-nyc-wg-002.mullvad.ts.net --exit-node-allow-lan-acc
 
     [ "$status" -eq 0 ]
     grep -q '^tailscale exit-node list --filter=USA$' "$CALLS"
+}
+
+@test "rotation: a failing tailscale status is logged and the watchdog keeps trying" {
+    NODES="$NODE_A $NODE_B"
+    GOOD=""
+    STATUS_MODE="fail"
+    render_rotate "$NODE_A" ""
+
+    run_rotate check
+
+    [ -f "$WORK/rotate.log" ]
+    grep -qi "could not read tailscale status" "$WORK/rotate.log"
+    [ -n "$(set_calls)" ]
+    [[ "$(set_calls)" == *"tailscale set --exit-node="* ]]
+}
+
+@test "rotation: invalid JSON from tailscale status is logged and the watchdog keeps trying" {
+    NODES="$NODE_A $NODE_B"
+    GOOD=""
+    STATUS_MODE="invalid"
+    render_rotate "$NODE_A" ""
+
+    run_rotate check
+
+    [ -f "$WORK/rotate.log" ]
+    grep -qi "could not read tailscale status" "$WORK/rotate.log"
+    [ -n "$(set_calls)" ]
+    [[ "$(set_calls)" == *"tailscale set --exit-node="* ]]
 }
 
 @test "rotation: no online node for the country filter is fatal and changes nothing" {
