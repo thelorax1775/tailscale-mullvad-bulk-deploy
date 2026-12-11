@@ -221,6 +221,7 @@ Every run writes a timestamped log to `/root/bulkvpn-<timestamp>.log` and prints
 ```
 bulkvpn-deploy.sh              # main script — run as root on the Proxmox host
 check.sh                       # runs every automatic check (what CI runs)
+drift-check.sh                 # read-only: deployed copy on nodes vs this repo
 .github/workflows/ci.yml       # CI: one job, `ci`, runs ./check.sh
 tests/
   helpers.bash                 # shared bats helpers
@@ -237,6 +238,18 @@ assets/
 ```
 
 The `assets/` files are the single source of truth (vendored from the upstream kill-switch repo, with the LAN-subnet templating, LAN-bypass and forward-chain additions described above). `bulkvpn-deploy.sh` embeds byte-identical copies inline (comments included) so it can provision guests without fetching anything — handy since the kill-switch itself blocks egress. `tests/assets.bats` fails if any embedded copy differs from its file by even one character. If you edit an asset, mirror the change into the matching `asset_*()` heredoc in the script.
+
+## Checking a node for drift
+
+`drift-check.sh` compares what is deployed on Proxmox nodes with this repo. It is read-only: for each node it runs one `ssh -o BatchMode=yes` command that only does `sha256sum` of `/root/bulkvpn/bulkvpn-deploy.sh` and everything under `/root/bulkvpn/assets/`, and compares the hashes with the repo's files. Nothing is written on a node.
+
+```bash
+./drift-check.sh pve pve-1 main                       # table; exit 1 if any node differs
+./drift-check.sh --prom /var/lib/node_exporter/textfile/bulkvpn.prom pve pve-1
+./drift-check.sh --dir /opt/bulkvpn pve               # other install dir on the nodes
+```
+
+Each node is reported `OK`, `DRIFT` (with a line per `changed`, `missing` or `extra` file) or `UNREACHABLE`. Exit status: 0 all match, 1 any drift, 2 only unreachable nodes or bad arguments. `--prom` writes the Prometheus textfile atomically with `bulkvpn_drift`, `bulkvpn_drift_files` and `bulkvpn_drift_reachable` per node. Extra ssh options (key, user) go in `DRIFT_SSH_OPTS`. Needs key-based ssh to each node.
 
 ## Running the checks
 

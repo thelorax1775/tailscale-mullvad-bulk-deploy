@@ -22,7 +22,7 @@ done
 
 # Every shell file the repo owns.
 mapfile -t SH_FILES < <(
-    { printf '%s\n' bulkvpn-deploy.sh check.sh assets/mullvad-rotate.sh
+    { printf '%s\n' bulkvpn-deploy.sh check.sh drift-check.sh assets/mullvad-rotate.sh
       find tests -type f \( -name '*.sh' -o -name '*.bash' -o -name '*.bats' \) | sort
     } | sort -u
 )

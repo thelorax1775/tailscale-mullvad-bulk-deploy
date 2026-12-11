@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Added
+- `drift-check.sh`: read-only comparison of the deployed `/root/bulkvpn` copy on each node with the repo (sha256 of the script and `assets/*`), table output, exit 1 on drift, optional `--prom` Prometheus textfile; tested with a stub ssh in `tests/drift-check.bats` and linted by `check.sh`.
+
 ### Documentation
 - README: added a "DNS lookups do not go through the tunnel" note in "How the kill-switch behaves once deployed" explaining that the tool does not change the guest's DNS resolver (it does not modify `/etc/resolv.conf` or enable Tailscale DNS), the LAN set is a set of subnets and the kill-switch allows all traffic to them (port 53 included), so lookups to a LAN resolver go directly and are not routed through the exit node, and to send DNS through the tunnel the guest must use a resolver whose address is not in the LAN set.
 
