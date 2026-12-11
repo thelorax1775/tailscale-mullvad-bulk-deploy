@@ -6,6 +6,8 @@
 #   2. ShellCheck   default severity, no file-wide disables
 #   3. bats         unit, drift and end-to-end tests with stub pvesh/pct/qm
 #   4. leak rig     network-namespace test of the real kill-switch ruleset
+#   5. gitleaks     secret scan of the git history (skipped with a notice if gitleaks is
+#                   not installed; CI=true makes a missing gitleaks a failure)
 #
 # Needs: bash, shellcheck, bats, nft, ip, unshare, python3, jq.
 # Exits non-zero as soon as a step fails.
@@ -56,6 +58,19 @@ if [[ "$rc" == 77 ]]; then
     echo "leak rig SKIPPED (namespaces unavailable; with CI=true this would be a failure)"
 elif [[ "$rc" != 0 ]]; then
     fail "leak rig (exit $rc)"
+fi
+
+step "gitleaks"
+if command -v gitleaks >/dev/null 2>&1; then
+    if [[ -d .git ]]; then
+        gitleaks detect --no-banner --redact || fail "gitleaks found a secret (fix it, or add a fingerprint to .gitleaksignore if it is a fixture)"
+    else
+        echo "gitleaks SKIPPED (not a git checkout)"
+    fi
+elif [[ "${CI:-}" == true ]]; then
+    fail "gitleaks not installed (required when CI=true)"
+else
+    echo "gitleaks SKIPPED (not on PATH; install it to scan for secrets)"
 fi
 
 printf '\ncheck.sh: all checks passed\n'
