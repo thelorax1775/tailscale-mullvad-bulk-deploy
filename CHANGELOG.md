@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Added
+- `drift-check.sh`: read-only comparison of the deployed `/root/bulkvpn` copy on each node with the repo (sha256 of the script and `assets/*`), table output, exit 1 on drift, optional `--prom` Prometheus textfile; tested with a stub ssh in `tests/drift-check.bats` and linted by `check.sh`.
 - `VERSION` file (`YYYY.MM.DD`) and `bulkvpn-deploy.sh --version`, which prints the version embedded in the script. `check.sh` and a bats test fail if the embedded string and `VERSION` drift.
 
 ### Documentation
