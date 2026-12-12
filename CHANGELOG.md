@@ -6,6 +6,7 @@
 - `VERSION` file (`YYYY.MM.DD`) and `bulkvpn-deploy.sh --version`, which prints the version embedded in the script. `check.sh` and a bats test fail if the embedded string and `VERSION` drift.
 
 ### Documentation
+- README: "Deployed where, updating, rollback" section and `docs/backup-rollback.md` (host-copy backup/restore, guest-side rollback, exercise log). The guest teardown now also removes `/etc/nftables.d/mullvad-killswitch.nft`, which the deploy pushes but the old teardown left behind.
 - README: added a "DNS lookups do not go through the tunnel" note in "How the kill-switch behaves once deployed" explaining that the tool does not change the guest's DNS resolver (it does not modify `/etc/resolv.conf` or enable Tailscale DNS), the LAN set is a set of subnets and the kill-switch allows all traffic to them (port 53 included), so lookups to a LAN resolver go directly and are not routed through the exit node, and to send DNS through the tunnel the guest must use a resolver whose address is not in the LAN set.
 
 ### Fixed

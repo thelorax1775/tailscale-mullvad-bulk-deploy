@@ -216,11 +216,34 @@ Every run writes a timestamped log to `/root/bulkvpn-<timestamp>.log` and prints
 - **VMs need qemu-guest-agent** installed and running, or they're skipped with a note.
 - **The Proxmox host itself is never modified** (beyond loading the `tun` kernel module for LXC passthrough, and adding the two `/dev/net/tun` passthrough lines to the current settings in `/etc/pve/lxc/<ctid>.conf` of a selected CT that has to be enrolled — the lines before the first `[snapshot]` header, never a snapshot section, and only the line that is missing) — only selected guests are touched. The module is loaded and persisted in `/etc/modules-load.d/tun.conf` only when it is neither built into the running kernel (`modules.builtin`) nor already loaded (`/sys/module/tun`); a dry run only reports that it would do so.
 
+## Deployed where, updating, rollback
+
+**Deployed where.** The script is run by hand as root on a Proxmox node. On the operator's lab it lives in `/root/bulkvpn` on **pve** (192.168.10.99) and **pve-1** (192.168.10.172). These are plain copies of `bulkvpn-deploy.sh` and `assets/`, **not git checkouts**, so they do not update themselves and can lag `main`. Check a copy with `sha256sum /root/bulkvpn/bulkvpn-deploy.sh` against the repo. It has no daemon and no UI. The only things on a node are that directory and the per-run logs `/root/bulkvpn-<date>.log`. The kill-switch itself lives inside each protected guest.
+
+**Update** (manual; the host copy only, which changes no guest):
+
+```bash
+ID=$(date +%Y%m%d)
+cp -a /root/bulkvpn /root/bulkvpn.bak-$ID            # 1. backup
+# 2. replace bulkvpn-deploy.sh and assets/ from the repo (scp/rsync from a checkout)
+bash -n /root/bulkvpn/bulkvpn-deploy.sh               # 3. syntax
+DRY_RUN=1 /root/bulkvpn/bulkvpn-deploy.sh             # 4. dry run, changes nothing
+```
+
+A new script does not change guests that are already protected; that needs `FORCE_REDEPLOY=1` (see [Re-running on the same node](#re-running-on-the-same-node)), which rewrites guest firewalls, so do it deliberately.
+
+**Rollback of the host copy:** `mv /root/bulkvpn /root/bulkvpn.failed-$ID && cp -a /root/bulkvpn.bak-$ID /root/bulkvpn`.
+
+**Rollback on a guest** (remove the kill-switch from one guest): see [Removing the kill-switch from individual guests](#removing-the-kill-switch-from-individual-guests).
+
+Full detail, what was verified and how: [docs/backup-rollback.md](docs/backup-rollback.md).
+
 ## Repository layout
 
 ```
 bulkvpn-deploy.sh              # main script — run as root on the Proxmox host
 check.sh                       # runs every automatic check (what CI runs)
+docs/                          # backup/rollback guide and its exercise log
 .github/workflows/ci.yml       # CI: one job, `ci`, runs ./check.sh
 tests/
   helpers.bash                 # shared bats helpers
@@ -284,7 +307,7 @@ tailscale set --exit-node= --exit-node-allow-lan-access=false
 while ip rule show | grep -q "^5200:"; do ip rule del priority 5200; done
 
 # 5. delete the deployed assets + units
-rm -f /usr/local/bin/mullvad-rotate.sh /var/log/mullvad-rotate.log
+rm -f /usr/local/bin/mullvad-rotate.sh /var/log/mullvad-rotate.log /etc/nftables.d/mullvad-killswitch.nft
 rm -f /etc/systemd/system/mullvad-killswitch.service \
       /etc/systemd/system/mullvad-healthcheck.service \
       /etc/systemd/system/mullvad-healthcheck.timer
@@ -308,7 +331,7 @@ pct exec "$CTID" -- bash -c '
   nft list tables | grep -i mullvad | while read _ fam name; do nft delete table $fam $name; done
   tailscale set --exit-node= --exit-node-allow-lan-access=false
   while ip rule show | grep -q "^5200:"; do ip rule del priority 5200; done
-  rm -f /usr/local/bin/mullvad-rotate.sh /var/log/mullvad-rotate.log \
+  rm -f /usr/local/bin/mullvad-rotate.sh /var/log/mullvad-rotate.log /etc/nftables.d/mullvad-killswitch.nft \
         /etc/systemd/system/mullvad-killswitch.service \
         /etc/systemd/system/mullvad-healthcheck.{service,timer}
   systemctl daemon-reload
@@ -325,7 +348,7 @@ qm guest exec "$VMID" -- bash -c '
   nft list tables | grep -i mullvad | while read _ fam name; do nft delete table $fam $name; done
   tailscale set --exit-node= --exit-node-allow-lan-access=false
   while ip rule show | grep -q "^5200:"; do ip rule del priority 5200; done
-  rm -f /usr/local/bin/mullvad-rotate.sh /var/log/mullvad-rotate.log \
+  rm -f /usr/local/bin/mullvad-rotate.sh /var/log/mullvad-rotate.log /etc/nftables.d/mullvad-killswitch.nft \
         /etc/systemd/system/mullvad-killswitch.service \
         /etc/systemd/system/mullvad-healthcheck.{service,timer}
   systemctl daemon-reload
