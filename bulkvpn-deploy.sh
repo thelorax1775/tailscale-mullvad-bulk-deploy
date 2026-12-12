@@ -106,10 +106,12 @@ Configuration (environment variables):
   FORCE_REDEPLOY           1 = re-push assets to every guest even if already
                            protected (use to roll out config/asset changes)
 
-Usage:  TS_AUTHKEY=tskey-... ./bulkvpn-deploy.sh [--help]
+Usage:  TS_AUTHKEY=tskey-... ./bulkvpn-deploy.sh [--help|--version]
 --------------------------------------------------------------------------
 USAGE_EOF
 }
+BULKVPN_VERSION="2026.12.11"   # must equal the VERSION file (check.sh + bats assert it)
+[[ "${1:-}" == "--version" ]] && { printf '%s\n' "$BULKVPN_VERSION"; exit 0; }
 [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]] && { usage; exit 0; }
 
 # Output is mirrored to a timestamped log from inside main(), *after* the guest
