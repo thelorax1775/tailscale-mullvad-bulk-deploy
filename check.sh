@@ -29,6 +29,12 @@ mapfile -t SH_FILES < <(
 # ShellCheck reads .bats files natively; only bash -n skips them (bats parses them itself).
 LINT_FILES=("${SH_FILES[@]}")
 
+step "VERSION matches bulkvpn-deploy.sh"
+[[ -f VERSION ]] || fail "VERSION file missing"
+embedded=$(sed -n 's/^BULKVPN_VERSION="\([^"]*\)".*/\1/p' bulkvpn-deploy.sh)
+[[ -n "$embedded" && "$embedded" == "$(<VERSION)" ]] || fail "VERSION ($(<VERSION)) != BULKVPN_VERSION in bulkvpn-deploy.sh ($embedded)"
+echo "ok"
+
 step "bash -n (${#SH_FILES[@]} files)"
 for f in "${SH_FILES[@]}"; do
     [[ "$f" == *.bats ]] && continue

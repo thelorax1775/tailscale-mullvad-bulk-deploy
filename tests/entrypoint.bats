@@ -17,6 +17,12 @@ setup() {
     [[ "$output" == *"Configuration (environment variables):"* ]]
 }
 
+@test "--version prints the VERSION file and exits 0" {
+    run "$SCRIPT" --version
+    [ "$status" -eq 0 ]
+    [ "$output" == "$(<"$BATS_TEST_DIRNAME/../VERSION")" ]
+}
+
 @test "-h prints the usage and exits 0" {
     run "$SCRIPT" -h
     [ "$status" -eq 0 ]
